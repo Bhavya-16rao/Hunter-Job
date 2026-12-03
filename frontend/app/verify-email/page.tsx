@@ -7,15 +7,13 @@ import Link from 'next/link';
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token') || '';
-  const [state, setState] = useState<'verifying' | 'ok' | 'err'>('verifying');
-  const [message, setMessage] = useState('Verifying your email…');
+  const [state, setState] = useState<'verifying' | 'ok' | 'err'>(token ? 'verifying' : 'err');
+  const [message, setMessage] = useState(
+    token ? 'Verifying your email…' : 'Missing verification token.'
+  );
 
   useEffect(() => {
-    if (!token) {
-      setState('err');
-      setMessage('Missing verification token.');
-      return;
-    }
+    if (!token) return;
     fetch('/api/auth/verify-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
