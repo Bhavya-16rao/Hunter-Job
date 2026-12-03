@@ -4,6 +4,7 @@ import { QUEUES } from '../queue/constants.js';
 import { notificationQueue } from '../queue/jobQueues.js';
 import { ApplicationStateMachine } from '../domain/ApplicationStateMachine.js';
 import { UserRepository } from '../repositories/userRepository.js';
+import { ensureLocalArtifact } from '../storage/artifactStorage.js';
 import { env } from '../config/index.js';
 import path from 'path';
 
@@ -88,18 +89,26 @@ export class ApplyWorker extends BaseWorker<ApplyJobData, void> {
       await this.jobRepo.updateStatus(jobId, 'APPLYING');
       await this.applicationRepo.updateStatus(userId, jobId, 'APPLYING');
 
-      // 5. Prepare storage output folders for screenshots
+      // 5. Prepare storage output folders for screenshots & ensure PDFs exist locally
       const screenshotDir = path.join(env.STORAGE_DIR, 'screenshots', jobId);
       const screenshotPath = path.join(screenshotDir, 'submission_proof.png');
+
+      const localResumePath = await ensureLocalArtifact(jobId, 'resume', app.resumePath);
+      if (!localResumePath) {
+        throw new Error(`Tailored resume PDF is missing from disk and S3 for Job ID: ${jobId}`);
+      }
+      const localCoverLetterPath = app.coverLetterPath
+        ? await ensureLocalArtifact(jobId, 'cover-letter', app.coverLetterPath)
+        : null;
 
       let isApplied = false;
 
       // 6. Dispatch browser automation tasks by target platform
       if (jobUrl.includes('greenhouse.io') || jobUrl.includes('gh_jid=')) {
-        await applyGreenhouse(dbJob.url, app.resumePath, app.coverLetterPath || undefined, screenshotPath);
+        await applyGreenhouse(dbJob.url, localResumePath, localCoverLetterPath || undefined, screenshotPath);
         isApplied = true;
       } else if (jobUrl.includes('lever.co') || jobUrl.includes('jobs.lever.co')) {
-        await applyLever(dbJob.url, app.resumePath, app.coverLetterPath || undefined, screenshotPath);
+        await applyLever(dbJob.url, localResumePath, localCoverLetterPath || undefined, screenshotPath);
         isApplied = true;
       } else {
         throw new Error(`Job board host in URL ${dbJob.url} is currently unsupported by automation engine.`);

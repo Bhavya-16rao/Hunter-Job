@@ -1,4 +1,6 @@
+import base64
 import os
+import tempfile
 import uuid
 from typing import Optional
 from fastapi import APIRouter, HTTPException, status
@@ -20,11 +22,31 @@ class GenerateArtifactsRequest(BaseModel):
 class GenerateArtifactsResponse(BaseModel):
     resume_pdf_path: str
     cover_letter_pdf_path: str
+    resume_pdf_base64: str
+    cover_letter_pdf_base64: str
     tailored_resume_markdown: str
     cover_letter_markdown: str
 
 tailor = ResumeTailor()
 generator = CoverLetterGenerator()
+
+def _ensure_writable_output_dir(requested_dir: Optional[str]) -> str:
+    """Use requested_dir when writable, falling back to a temp dir in cloud/non-root containers."""
+    if requested_dir:
+        try:
+            os.makedirs(requested_dir, exist_ok=True)
+            return requested_dir
+        except OSError:
+            pass
+    default_dir = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        "storage"
+    )
+    try:
+        os.makedirs(default_dir, exist_ok=True)
+        return default_dir
+    except OSError:
+        return tempfile.mkdtemp(prefix="artifacts_")
 
 @router.post("/generate-artifacts", response_model=GenerateArtifactsResponse)
 async def generate_artifacts(request: GenerateArtifactsRequest):
@@ -35,15 +57,7 @@ async def generate_artifacts(request: GenerateArtifactsRequest):
             detail="Candidate resume content is required to generate artifacts. Please upload your resume first."
         )
 
-    output_dir = request.output_dir
-    if not output_dir:
-        # Default fallback to folder at brain-engine workspace level
-        output_dir = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-            "storage"
-        )
-
-    os.makedirs(output_dir, exist_ok=True)
+    output_dir = _ensure_writable_output_dir(request.output_dir)
 
     try:
         # 1. Tailor the resume
@@ -79,9 +93,16 @@ async def generate_artifacts(request: GenerateArtifactsRequest):
         compiler_cl = PDFCompiler()
         compiler_cl.compile_markdown_to_pdf(cover_letter_res.cover_letter_markdown, cl_pdf_path)
 
+        with open(resume_pdf_path, "rb") as f:
+            resume_pdf_base64 = base64.b64encode(f.read()).decode("ascii")
+        with open(cl_pdf_path, "rb") as f:
+            cover_letter_pdf_base64 = base64.b64encode(f.read()).decode("ascii")
+
         return GenerateArtifactsResponse(
             resume_pdf_path=os.path.abspath(resume_pdf_path),
             cover_letter_pdf_path=os.path.abspath(cl_pdf_path),
+            resume_pdf_base64=resume_pdf_base64,
+            cover_letter_pdf_base64=cover_letter_pdf_base64,
             tailored_resume_markdown=tailored_res.tailored_resume_markdown,
             cover_letter_markdown=cover_letter_res.cover_letter_markdown
         )

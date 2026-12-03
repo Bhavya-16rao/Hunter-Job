@@ -5,6 +5,7 @@ import { requireUserId, AuthenticatedRequest } from '../middleware/auth.js';
 import { ApplicationRepository } from '../../repositories/applicationRepository.js';
 import { ResumeRepository } from '../../repositories/resumeRepository.js';
 import { brainEngineClient } from '../../clients/brainEngineClient.js';
+import { persistGeneratedArtifacts, ensureLocalArtifact } from '../../storage/artifactStorage.js';
 import { applyQueue } from '../../queue/jobQueues.js';
 import { prisma, env } from '../../config/index.js';
 
@@ -97,14 +98,16 @@ router.get('/:jobId/artifacts/:type', requireUserId, async (req: Request, res: R
       return;
     }
 
-    let filePath = type === 'resume' ? app.resumePath : app.coverLetterPath;
+    // 2. Restore from S3 if missing locally; regenerate on-demand if not in S3 either
+    let filePath = await ensureLocalArtifact(
+      app.job.id,
+      type,
+      type === 'resume' ? app.resumePath : app.coverLetterPath
+    );
 
-    // 2. If artifact is not yet generated or missing on disk, regenerate on-demand!
-    const needsRegeneration = !filePath || !fs.existsSync(path.resolve(filePath));
-
-    if (needsRegeneration) {
+    if (!filePath) {
       console.log(
-        `📄 [Artifacts] File missing on disk for job "${app.job.title}" (${app.job.id}). Regenerating on-demand via brain-engine...`
+        `📄 [Artifacts] File missing on disk and S3 for job "${app.job.title}" (${app.job.id}). Regenerating on-demand via brain-engine...`
       );
 
       try {
@@ -126,13 +129,15 @@ router.get('/:jobId/artifacts/:type', requireUserId, async (req: Request, res: R
           output_dir: targetStoragePath,
         });
 
+        const persisted = await persistGeneratedArtifacts(app.job.id, result);
+
         // Persist newly generated paths in DB
         await appRepo.updateStatus(userId, app.job.id, app.status as any, {
-          resumePath: result.resume_pdf_path,
-          coverLetterPath: result.cover_letter_pdf_path,
+          resumePath: persisted.resumePath,
+          coverLetterPath: persisted.coverLetterPath,
         });
 
-        filePath = type === 'resume' ? result.resume_pdf_path : result.cover_letter_pdf_path;
+        filePath = type === 'resume' ? persisted.resumePath : persisted.coverLetterPath;
       } catch (genErr: any) {
         console.error('[Artifacts] On-demand regeneration failed:', genErr.message);
         res.status(500).json({ error: `Could not generate artifact: ${genErr.message}` });

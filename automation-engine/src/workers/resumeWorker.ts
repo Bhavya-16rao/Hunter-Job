@@ -5,6 +5,7 @@ import { applyQueue } from '../queue/jobQueues.js';
 import { brainEngineClient } from '../clients/brainEngineClient.js';
 import { ApplicationStateMachine } from '../domain/ApplicationStateMachine.js';
 import { ResumeRepository } from '../repositories/resumeRepository.js';
+import { persistGeneratedArtifacts } from '../storage/artifactStorage.js';
 import { env } from '../config/index.js';
 import path from 'path';
 
@@ -51,16 +52,18 @@ export class ResumeWorker extends BaseWorker<ResumeJobData, void> {
       output_dir: targetStoragePath,
     });
 
-    console.log(`💾 [ResumeWorker] Tailored PDFs created:`);
-    console.log(`   - Resume: ${result.resume_pdf_path}`);
-    console.log(`   - Cover Letter: ${result.cover_letter_pdf_path}`);
+    const { resumePath, coverLetterPath } = await persistGeneratedArtifacts(jobId, result);
+
+    console.log(`💾 [ResumeWorker] Tailored PDFs saved locally & backed up:`);
+    console.log(`   - Resume: ${resumePath}`);
+    console.log(`   - Cover Letter: ${coverLetterPath}`);
 
     // 5. Transition MATCHED -> TAILORED
     stateMachine.transitionTo('TAILORED');
     await this.jobRepo.updateStatus(jobId, 'TAILORED');
     await this.applicationRepo.updateStatus(userId, jobId, 'TAILORED', {
-      resumePath: result.resume_pdf_path,
-      coverLetterPath: result.cover_letter_pdf_path,
+      resumePath,
+      coverLetterPath,
     });
 
     // 6. Transition TAILORED -> READY (Meaning artifacts are built and checked out)

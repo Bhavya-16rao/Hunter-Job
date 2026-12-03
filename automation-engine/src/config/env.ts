@@ -68,6 +68,9 @@ const envSchema = z.object({
   CANDIDATE_EMAIL: z.string().optional(),
   CANDIDATE_PHONE: z.string().optional(),
 
+  // ── CORS / Frontend URL ──────────────────────────────────────────────────
+  CORS_ORIGIN: z.string().default('http://localhost:3002'),
+
   // ── Default user for single-pipeline Phase 1 scraping ───────────────────
   // Workers write Application rows keyed by userId; this env var provides
   // the fallback userId for the shared scrape → evaluate → tailor pipeline.

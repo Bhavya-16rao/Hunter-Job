@@ -1,5 +1,7 @@
 import express from 'express';
-import cors from "cors";
+import cors from 'cors';
+import { env } from '../config/index.js';
+import { registerHealthRoutes } from '../healthcheck.js';
 import usageRouter from './routes/usage.js';
 import resumesRouter from './routes/resumes.js';
 import applicationsRouter from './routes/applications.js';
@@ -11,15 +13,22 @@ import onboardingRouter from './routes/onboarding.js';
 export function createApiApp() {
   const app = express();
 
-   app.use(
-        cors({
-            origin: "http://localhost:3002",
-            credentials: true,
-        })
-    );
+  const allowedOrigins = env.CORS_ORIGIN.split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  app.use(
+    cors({
+      origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
+      credentials: true,
+    })
+  );
 
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
+
+  // Infrastructure health & Prometheus metrics on the same HTTP server
+  registerHealthRoutes(app);
 
   // Public auth routes (no userId middleware — they handle auth themselves)
   app.use('/api/auth', authRouter);

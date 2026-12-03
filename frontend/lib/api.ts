@@ -4,7 +4,7 @@
  */
 
 const API_BASE =
-  process.env.AUTOMATION_ENGINE_URL || 'http://localhost:3001';
+  process.env.AUTOMATION_ENGINE_URL || 'http://localhost:3000';
 
 export interface ApiApplication {
   id: string;
@@ -156,7 +156,7 @@ export async function approveApplication(
 }
 
 export async function signup(data: { email: string; name?: string; password: string }) {
-  const res = await fetch(`${API_BASE}/api/auth/signup`, {
+  const res = await fetch('/api/auth/signup', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),

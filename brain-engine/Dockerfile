@@ -21,11 +21,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Pre-download the SentenceTransformer model to cache it inside the Docker image layer
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
 
-# Copy remaining project source
+# Copy remaining project source and ensure non-root containers (e.g. HF Spaces) can read cache/app
 COPY . .
+RUN chmod -R a+rX /usr/src/app
 
-# Expose API port
+# Expose default API port
 EXPOSE 8000
 
-# Start command
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Start command respecting cloud-injected PORT (Render, HF Spaces, etc.)
+CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]

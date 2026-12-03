@@ -51,6 +51,23 @@ export async function getPresignedUrl(key: string, expiresInSeconds = 3600): Pro
 }
 
 /**
+ * Download an object from the configured S3/MinIO bucket as a Buffer.
+ */
+export async function downloadFromS3(key: string): Promise<Buffer> {
+  const response = await s3Client.send(
+    new GetObjectCommand({
+      Bucket: env.S3_BUCKET_NAME,
+      Key: key,
+    })
+  );
+  if (!response.Body) {
+    throw new Error(`Empty S3 body for key: ${key}`);
+  }
+  const bytes = await response.Body.transformToByteArray();
+  return Buffer.from(bytes);
+}
+
+/**
  * Permanently remove an object from the bucket (e.g. when a user deletes an
  * old resume). Safe to call even if the object no longer exists.
  */

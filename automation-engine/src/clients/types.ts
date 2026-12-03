@@ -22,6 +22,8 @@ export interface GenerateArtifactsRequest {
 export interface GenerateArtifactsResponse {
   resume_pdf_path: string;
   cover_letter_pdf_path: string;
+  resume_pdf_base64?: string;
+  cover_letter_pdf_base64?: string;
   tailored_resume_markdown: string;
   cover_letter_markdown: string;
 }
