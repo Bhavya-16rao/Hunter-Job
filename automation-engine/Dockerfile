@@ -1,25 +1,17 @@
 FROM mcr.microsoft.com/playwright:v1.61.1-jammy
 
-# Establish workspace
 WORKDIR /usr/src/app
 
-# Copy dependency graphs
-COPY package*.json ./
+ENV NODE_ENV=production \
+    NODE_OPTIONS="--max-old-space-size=384"
 
-# Install packages
+COPY package*.json ./
 RUN npm ci
 
-# Copy project files
 COPY . .
 
-# Generate Prisma client
-RUN npx prisma generate
+RUN npx prisma generate && npm run build && npm prune --omit=dev
 
-# Compile TypeScript
-RUN npm run build
-
-# Expose API healthcheck port
 EXPOSE 3000
 
-# Start command
 CMD ["node", "dist/index.js"]
