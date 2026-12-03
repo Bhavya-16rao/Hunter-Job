@@ -18,8 +18,9 @@ import { NextRequest, NextResponse } from 'next/server';
  *   etc.
  */
 
-const BACKEND_URL =
-  process.env.AUTOMATION_ENGINE_URL || 'http://localhost:3000';
+const BACKEND_URL = (
+  process.env.AUTOMATION_ENGINE_URL || 'http://localhost:3000'
+).replace(/\/+$/, '');
 
 async function proxyRequest(req: NextRequest) {
   const session = await getServerSession(authOptions);

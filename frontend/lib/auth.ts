@@ -1,8 +1,9 @@
 import type { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
 
-const AUTOMATION_ENGINE_URL =
-  process.env.AUTOMATION_ENGINE_URL || 'http://localhost:3000';
+const AUTOMATION_ENGINE_URL = (
+  process.env.AUTOMATION_ENGINE_URL || 'http://localhost:3000'
+).replace(/\/+$/, '');
 
 export const authOptions: NextAuthOptions = {
   providers: [

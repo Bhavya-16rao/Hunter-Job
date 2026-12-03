@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-const BACKEND_URL =
-  process.env.AUTOMATION_ENGINE_URL || 'http://localhost:3000';
+const BACKEND_URL = (
+  process.env.AUTOMATION_ENGINE_URL || 'http://localhost:3000'
+).replace(/\/+$/, '');
 
 /**
  * Server-side proxy for user signup so browser requests never need direct

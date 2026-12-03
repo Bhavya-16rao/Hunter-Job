@@ -3,8 +3,9 @@
  * All calls are made server-side with the X-User-Id header.
  */
 
-const API_BASE =
-  process.env.AUTOMATION_ENGINE_URL || 'http://localhost:3000';
+const API_BASE = (
+  process.env.AUTOMATION_ENGINE_URL || 'http://localhost:3000'
+).replace(/\/+$/, '');
 
 export interface ApiApplication {
   id: string;
@@ -162,8 +163,8 @@ export async function signup(data: { email: string; name?: string; password: str
     body: JSON.stringify(data),
   });
   if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.error ?? 'Signup failed');
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error ?? `Signup failed (${res.status})`);
   }
   return res.json();
 }

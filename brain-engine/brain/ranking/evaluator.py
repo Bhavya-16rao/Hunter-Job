@@ -23,12 +23,18 @@ class Evaluator:
             self.embedder.embed_text(resume_content),
         )
 
-        if similarity < settings.SEMANTIC_PREFILTER_THRESHOLD:
+        threshold = (
+            min(settings.SEMANTIC_PREFILTER_THRESHOLD, 0.12)
+            if self.embedder.using_lightweight_mode()
+            else settings.SEMANTIC_PREFILTER_THRESHOLD
+        )
+
+        if similarity < threshold:
             return EvaluationResult(
                 score=0.0,
                 explanation=(
                     f"Rejected by semantic pre-filter (cosine similarity {similarity:.2f} "
-                    f"is below threshold {settings.SEMANTIC_PREFILTER_THRESHOLD}). "
+                    f"is below threshold {threshold}). "
                     "Job description appears unrelated to the resume; skipped LLM grading."
                 ),
                 key_matches=[],
