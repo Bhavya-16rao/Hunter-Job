@@ -4,7 +4,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     GROQ_API_KEY: str = ""
     GROQ_MODEL: str = "qwen/qwen3.8-27b"
-    SEMANTIC_PREFILTER_THRESHOLD: float = 0.12
+    EMBEDDING_MODEL_NAME: str = "all-MiniLM-L6-v2"
+    SEMANTIC_PREFILTER_THRESHOLD: float = 0.30
+    USE_LIGHTWEIGHT_EMBEDDINGS: bool = False
 
     MASTER_RESUME_PATH: str = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),

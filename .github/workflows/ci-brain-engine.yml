@@ -29,6 +29,15 @@ jobs:
           cache: 'pip'
           cache-dependency-path: 'brain-engine/requirements*.txt'
 
+      - name: Cache HuggingFace embedding model
+        # sentence-transformers downloads all-MiniLM-L6-v2 (~80MB) on first
+        # use. pip's cache does not cover this, so without a dedicated cache
+        # every CI run re-downloads the model from the Hub.
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: ${{ runner.os }}-hf-all-MiniLM-L6-v2
+
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
