@@ -1,8 +1,9 @@
 import { Worker, Job as BullJob, WorkerOptions } from 'bullmq';
 import { redisConnection } from '../queue/connection.js';
-import { notificationQueue } from '../queue/jobQueues.js';
+import { notificationQueue, deadLetterQueue } from '../queue/jobQueues.js';
 import { ApplicationRepository } from '../repositories/applicationRepository.js';
 import { JobRepository } from '../repositories/jobRepository.js';
+import { captureException } from '../monitoring/sentry.js';
 
 export abstract class BaseWorker<TData = any, TResult = any> {
   protected worker: Worker<TData, TResult>;
@@ -37,8 +38,20 @@ export abstract class BaseWorker<TData = any, TResult = any> {
       const attemptsMade = job.attemptsMade ?? 0;
       const maxAttempts = job.opts?.attempts ?? 1;
 
+      const data = job.data as any;
       if (attemptsMade >= maxAttempts) {
         console.error(`🚨 [Worker - ${queueName}] Job ID ${job.id} failed permanently: ${err.message}`);
+        captureException(err, { queueName, jobId: job.id, data }).catch(() => {});
+        deadLetterQueue
+          ?.add?.(`dlq-${queueName}-${job.id}`, {
+            queueName,
+            originalJobId: job.id,
+            data,
+            error: err.message,
+            stack: err.stack,
+            failedAt: new Date().toISOString(),
+          })
+          .catch(() => {});
         this.handleFailure(job, err).catch((dbErr) =>
           console.error(`⚠️ [BaseWorker] handleFailure itself threw for job ${job.id}:`, dbErr)
         );

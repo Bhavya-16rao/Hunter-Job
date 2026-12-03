@@ -17,15 +17,39 @@ model User {
   plan          String          @default("FREE") // FREE | PREMIUM
   emailVerified DateTime?
   image         String?
-  onboardingCompleted Boolean       @default(false)
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
-  accounts      Account[]
-  sessions      Session[]
-  resumes       Resume[]
-  searchProfile SearchProfile?
-  applications  Application[]
-  searchRuns    SearchRun[]
+  onboardingCompleted Boolean          @default(false)
+  verificationToken   String?          @unique
+  resetToken          String?          @unique
+  resetTokenExpiresAt DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  accounts            Account[]
+  sessions            Session[]
+  resumes             Resume[]
+  searchProfile       SearchProfile?
+  candidateProfile    CandidateProfile?
+  applications        Application[]
+  searchRuns          SearchRun[]
+}
+
+model CandidateProfile {
+  id                  String   @id @default(uuid())
+  userId              String   @unique
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName           String?
+  lastName            String?
+  email               String?
+  phone               String?
+  location            String?
+  linkedinUrl         String?
+  githubUrl           String?
+  portfolioUrl        String?
+  workAuthorized      Boolean  @default(true)
+  requiresSponsorship Boolean  @default(false)
+  noticePeriod        String?
+  salaryExpectation   String?
+  updatedAt           DateTime @updatedAt
+  createdAt           DateTime @default(now())
 }
 
 model Account {
@@ -74,7 +98,11 @@ model SearchProfile {
   remoteOnly Boolean  @default(false)
   minSalary  Int?
   experienceLevel String?
-  updatedAt  DateTime @updatedAt
+  scheduleEnabled Boolean  @default(false)
+  scheduleCron    String   @default("0 8 * * *")
+  digestEnabled   Boolean  @default(true)
+  webhookUrl      String?
+  updatedAt       DateTime @updatedAt
   createdAt  DateTime @default(now())
 }
 
@@ -132,19 +160,28 @@ model SearchRun {
 // Per-user Application records
 
 model Application {
-  id              String    @id @default(uuid())
-  userId          String
-  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  jobId           String
-  job             Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  status          String    @default("FOUND")
-  appliedAt       DateTime?
-  resumePath      String?   // local PDF path for apply automation
-  coverLetterPath String?
-  screenshotPath  String?
-  errorDetails    String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  id               String    @id @default(uuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId            String
+  job              Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  status           String    @default("FOUND")
+  score            Float?
+  fitExplanation   String?
+  keyMatches       String[]  @default([])
+  missingKeywords  String[]  @default([])
+  tailoredResumeMd String?
+  coverLetterMd    String?
+  pipelineStage    String    @default("TRACKED") // TRACKED | APPLIED | SCREENING | INTERVIEW | OFFER | REJECTED
+  notes            String?
+  appliedAt        DateTime?
+  resumePath       String?   // local PDF path for apply automation
+  coverLetterPath  String?
+  screenshotPath   String?
+  screenshotKey    String?   // S3 object key for submission proof
+  errorDetails     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   @@unique([userId, jobId])
 }

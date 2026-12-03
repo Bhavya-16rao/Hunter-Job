@@ -1,17 +1,26 @@
 import winston from 'winston';
 
-const logFormat = winston.format.combine(
-  winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
-  winston.format.colorize({ all: true }),
-  winston.format.printf(
-    (info) => `[${info.timestamp}] [${info.level}]: ${info.message}`
-  )
-);
+const nodeEnv = process.env.NODE_ENV || 'development';
 
 export const logger = winston.createLogger({
-  level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
-  format: logFormat,
+  level: nodeEnv === 'production' ? 'info' : 'debug',
+  format: winston.format.combine(
+    winston.format.timestamp(),
+    winston.format.errors({ stack: true }),
+    nodeEnv === 'production'
+      ? winston.format.json()
+      : winston.format.combine(
+          winston.format.colorize(),
+          winston.format.printf(({ timestamp, level, message, ...meta }) => {
+            const extra = Object.keys(meta).length ? ` ${JSON.stringify(meta)}` : '';
+            return `${timestamp} [${level}] ${message}${extra}`;
+          })
+        )
+  ),
+  defaultMeta: { service: 'automation-engine' },
   transports: [new winston.transports.Console()],
 });
 
-export default logger;
+export function withCorrelation(meta: Record<string, unknown>) {
+  return logger.child(meta);
+}

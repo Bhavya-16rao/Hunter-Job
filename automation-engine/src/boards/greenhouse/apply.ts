@@ -1,4 +1,5 @@
 import { browserPool } from '../../browser/browserPool.js';
+import { ApplyCandidateContext, fillCustomFormQuestions } from '../questionFiller.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -6,7 +7,8 @@ export async function applyGreenhouse(
   url: string,
   resumePath: string,
   coverLetterPath?: string,
-  screenshotPath?: string
+  screenshotPath?: string,
+  candidate?: ApplyCandidateContext
 ): Promise<void> {
   console.log(`🚀 [Greenhouse Apply] Opening application form: ${url}`);
   const context = await browserPool.newContext();
@@ -16,11 +18,10 @@ export async function applyGreenhouse(
     await page.goto(url, { waitUntil: 'load' });
     await browserPool.randomDelay(2000, 3500);
 
-    // Candidate details with environment overrides
-    const firstName = process.env.CANDIDATE_FIRST_NAME || 'John';
-    const lastName = process.env.CANDIDATE_LAST_NAME || 'Doe';
-    const email = process.env.CANDIDATE_EMAIL || process.env.NOTIFY_TO_EMAIL || 'candidate@example.com';
-    const phone = process.env.CANDIDATE_PHONE || '+1-555-0199';
+    const firstName = candidate?.firstName || process.env.CANDIDATE_FIRST_NAME || 'John';
+    const lastName = candidate?.lastName || process.env.CANDIDATE_LAST_NAME || 'Doe';
+    const email = candidate?.email || process.env.CANDIDATE_EMAIL || process.env.NOTIFY_TO_EMAIL || 'candidate@example.com';
+    const phone = candidate?.phone || process.env.CANDIDATE_PHONE || '+1-555-0199';
 
     // Fill contact details
     await page.fill('input#first_name', firstName).catch(() => {});
@@ -28,6 +29,9 @@ export async function applyGreenhouse(
     await page.fill('input#email', email).catch(() => {});
     await page.fill('input#phone', phone).catch(() => {});
     await browserPool.randomDelay(1000, 2000);
+
+    // Fill custom screening questions & social links via CandidateProfile + LLM Q&A
+    await fillCustomFormQuestions(page, candidate);
 
     // Locate and upload resume file input
     const resumeInput = page

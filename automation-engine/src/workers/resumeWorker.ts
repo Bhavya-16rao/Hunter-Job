@@ -2,6 +2,7 @@ import { BaseWorker } from './baseWorker.js';
 import { Job as BullJob } from 'bullmq';
 import { QUEUES } from '../queue/constants.js';
 import { applyQueue } from '../queue/jobQueues.js';
+import { publishPipelineEvent } from '../queue/events.js';
 import { brainEngineClient } from '../clients/brainEngineClient.js';
 import { ApplicationStateMachine } from '../domain/ApplicationStateMachine.js';
 import { ResumeRepository } from '../repositories/resumeRepository.js';
@@ -64,12 +65,22 @@ export class ResumeWorker extends BaseWorker<ResumeJobData, void> {
     await this.applicationRepo.updateStatus(userId, jobId, 'TAILORED', {
       resumePath,
       coverLetterPath,
+      tailoredResumeMd: result.tailored_resume_markdown,
+      coverLetterMd: result.cover_letter_markdown,
     });
 
     // 6. Transition TAILORED -> READY (Meaning artifacts are built and checked out)
     stateMachine.transitionTo('READY');
     await this.jobRepo.updateStatus(jobId, 'READY');
     await this.applicationRepo.updateStatus(userId, jobId, 'READY');
+
+    await publishPipelineEvent(userId, {
+      type: 'job_update',
+      stage: 'tailor',
+      jobId,
+      status: 'READY',
+      message: `Tailored resume & cover letter ready for "${dbJob.title}"`,
+    });
 
     // 7. Push to Apply Worker Queue
     //    Note: LinkedIn jobs will be blocked in applyWorker — they stay READY

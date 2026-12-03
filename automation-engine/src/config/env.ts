@@ -68,8 +68,12 @@ const envSchema = z.object({
   CANDIDATE_EMAIL: z.string().optional(),
   CANDIDATE_PHONE: z.string().optional(),
 
-  // ── CORS / Frontend URL ──────────────────────────────────────────────────
+  // ── CORS / Frontend URL & Security ───────────────────────────────────────
   CORS_ORIGIN: z.string().default('http://localhost:3002'),
+  FRONTEND_URL: z.string().default('http://localhost:3002'),
+  INTERNAL_API_SECRET: z.string().optional(),
+  ADMIN_API_KEY: z.string().optional(),
+  SENTRY_DSN: z.string().optional(),
 
   // ── Default user for single-pipeline Phase 1 scraping ───────────────────
   // Workers write Application rows keyed by userId; this env var provides

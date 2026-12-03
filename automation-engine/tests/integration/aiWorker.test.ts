@@ -23,6 +23,7 @@ vi.mock('../../src/repositories/applicationRepository.js', () => {
   return {
     ApplicationRepository: vi.fn().mockImplementation(() => ({
       updateStatus: vi.fn().mockResolvedValue({}),
+      updateEvaluation: vi.fn().mockResolvedValue({}),
       markFailed: vi.fn().mockResolvedValue({}),
     })),
   };
@@ -63,6 +64,12 @@ vi.mock('../../src/queue/jobQueues.js', () => {
 vi.mock('../../src/queue/connection.js', () => {
   return {
     redisConnection: {},
+  };
+});
+
+vi.mock('../../src/queue/events.js', () => {
+  return {
+    publishPipelineEvent: vi.fn().mockResolvedValue(undefined),
   };
 });
 

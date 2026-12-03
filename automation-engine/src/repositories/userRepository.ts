@@ -18,8 +18,11 @@ export class UserRepository extends BaseRepository {
   async create(data: {
     email: string;
     name?: string;
-    passwordHash: string;
+    passwordHash?: string;
     plan?: string;
+    verificationToken?: string;
+    emailVerified?: Date | null;
+    image?: string | null;
   }) {
     return this.prisma.user.create({
       data: {
@@ -28,7 +31,39 @@ export class UserRepository extends BaseRepository {
         passwordHash: data.passwordHash,
         plan: data.plan ?? 'FREE',
         onboardingCompleted: false,
+        verificationToken: data.verificationToken,
+        emailVerified: data.emailVerified,
+        image: data.image,
       },
+    });
+  }
+
+  async findByVerificationToken(token: string) {
+    return this.prisma.user.findUnique({ where: { verificationToken: token } });
+  }
+
+  async markEmailVerified(id: string) {
+    return this.prisma.user.update({
+      where: { id },
+      data: { emailVerified: new Date(), verificationToken: null },
+    });
+  }
+
+  async setResetToken(id: string, resetToken: string, expiresAt: Date) {
+    return this.prisma.user.update({
+      where: { id },
+      data: { resetToken, resetTokenExpiresAt: expiresAt },
+    });
+  }
+
+  async findByResetToken(token: string) {
+    return this.prisma.user.findUnique({ where: { resetToken: token } });
+  }
+
+  async updatePassword(id: string, passwordHash: string) {
+    return this.prisma.user.update({
+      where: { id },
+      data: { passwordHash, resetToken: null, resetTokenExpiresAt: null },
     });
   }
 

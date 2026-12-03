@@ -27,3 +27,28 @@ export interface GenerateArtifactsResponse {
   tailored_resume_markdown: string;
   cover_letter_markdown: string;
 }
+
+export interface RecompilePdfRequest {
+  markdown_content: string;
+  doc_type: 'resume' | 'cover-letter';
+  job_title?: string;
+  company_name?: string;
+}
+
+export interface RecompilePdfResponse {
+  pdf_base64: string;
+}
+
+export interface AnswerQuestionRequest {
+  question: string;
+  options?: string[];
+  job_title?: string;
+  company_name?: string;
+  resume_content?: string;
+  candidate_profile?: Record<string, unknown>;
+}
+
+export interface AnswerQuestionResponse {
+  answer: string;
+  confidence: number;
+}

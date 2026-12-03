@@ -4,6 +4,10 @@ import {
   EvaluationResult,
   GenerateArtifactsRequest,
   GenerateArtifactsResponse,
+  RecompilePdfRequest,
+  RecompilePdfResponse,
+  AnswerQuestionRequest,
+  AnswerQuestionResponse,
 } from './types.js';
 
 export class BrainEngineClient {
@@ -101,6 +105,22 @@ export class BrainEngineClient {
     return this.request<{ status: string }>('/health', {
       method: 'GET',
     }, 1, 5000);
+  }
+
+  async recompilePdf(req: RecompilePdfRequest): Promise<RecompilePdfResponse> {
+    return this.request<RecompilePdfResponse>('/api/v1/recompile-pdf', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+    });
+  }
+
+  async answerQuestion(req: AnswerQuestionRequest): Promise<AnswerQuestionResponse> {
+    return this.request<AnswerQuestionResponse>('/api/v1/answer-question', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+    }, 2, 30000);
   }
 }
 

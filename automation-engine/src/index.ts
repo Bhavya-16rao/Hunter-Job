@@ -4,6 +4,7 @@ import { AIWorker } from './workers/aiWorker.js';
 import { ResumeWorker } from './workers/resumeWorker.js';
 import { ApplyWorker } from './workers/applyWorker.js';
 import { NotificationWorker } from './workers/notificationWorker.js';
+import { bootstrapScheduledSearches } from './queue/scheduler.js';
 import { prisma, env } from './config/index.js';
 import { redisConnection } from './queue/connection.js';
 import http from 'http';
@@ -34,6 +35,7 @@ async function bootstrap() {
   const resumeWorker = new ResumeWorker();
   const applyWorker = new ApplyWorker();
   const notificationWorker = new NotificationWorker();
+  await bootstrapScheduledSearches();
   console.log('✅ All BullMQ background workers are active and listening.');
 
   // 3. Graceful shutdown handler

@@ -2,6 +2,7 @@ import { BaseWorker } from './baseWorker.js';
 import { Job as BullJob } from 'bullmq';
 import { QUEUES } from '../queue/constants.js';
 import { tailorQueue } from '../queue/jobQueues.js';
+import { publishPipelineEvent } from '../queue/events.js';
 import { brainEngineClient } from '../clients/brainEngineClient.js';
 import { ApplicationStateMachine } from '../domain/ApplicationStateMachine.js';
 import { ResumeRepository } from '../repositories/resumeRepository.js';
@@ -48,8 +49,24 @@ export class AIWorker extends BaseWorker<AIJobData, void> {
 
     console.log(`📊 [AIWorker] Evaluation complete for job ${jobId}. Score: ${result.score}/100.`);
 
-    // 4. Record score and AI comments in DB
+    // 4. Record score and AI comments on both Job and per-user Application
     await this.jobRepo.updateScore(jobId, result.score, result.explanation);
+    if (typeof (this.applicationRepo as any).updateEvaluation === 'function') {
+      await this.applicationRepo.updateEvaluation(userId, jobId, {
+        score: result.score,
+        fitExplanation: result.explanation,
+        keyMatches: result.key_matches ?? [],
+        missingKeywords: result.missing_keywords ?? [],
+      });
+    }
+
+    await publishPipelineEvent(userId, {
+      type: 'job_update',
+      stage: 'evaluate',
+      jobId,
+      status: result.score >= 70 ? 'MATCHED' : 'FAILED',
+      message: `Evaluated "${dbJob.title}" (${Math.round(result.score)}/100)`,
+    });
 
     // 5. Evaluate if fit matches minimum requirement of 70%
     if (result.score >= 70) {

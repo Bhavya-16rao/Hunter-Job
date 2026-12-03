@@ -2,9 +2,13 @@ import { BaseWorker } from './baseWorker.js';
 import { Job as BullJob } from 'bullmq';
 import { QUEUES } from '../queue/constants.js';
 import { notificationQueue } from '../queue/jobQueues.js';
+import { publishPipelineEvent } from '../queue/events.js';
 import { ApplicationStateMachine } from '../domain/ApplicationStateMachine.js';
 import { UserRepository } from '../repositories/userRepository.js';
-import { ensureLocalArtifact } from '../storage/artifactStorage.js';
+import { CandidateProfileRepository } from '../repositories/candidateProfileRepository.js';
+import { ResumeRepository } from '../repositories/resumeRepository.js';
+import { brainEngineClient } from '../clients/brainEngineClient.js';
+import { ensureLocalArtifact, uploadScreenshotToS3 } from '../storage/artifactStorage.js';
 import { env } from '../config/index.js';
 import path from 'path';
 
@@ -40,6 +44,8 @@ export class LinkedInManualSubmitRequired extends Error {
 
 export class ApplyWorker extends BaseWorker<ApplyJobData, void> {
   private userRepo = new UserRepository();
+  private candidateRepo = new CandidateProfileRepository();
+  private resumeRepo = new ResumeRepository();
 
   constructor() {
     super(QUEUES.APPLY);
@@ -101,24 +107,90 @@ export class ApplyWorker extends BaseWorker<ApplyJobData, void> {
         ? await ensureLocalArtifact(jobId, 'cover-letter', app.coverLetterPath)
         : null;
 
+      const candidateProfile = await this.candidateRepo.findByUser(userId);
+      const activeResume = await this.resumeRepo.findActiveByUser(userId);
+      const resumeText = (activeResume?.content || activeResume?.parsedText || '').trim();
+      const nameParts = (user.name || '').trim().split(/\s+/);
+
+      const candidateContext = {
+        firstName: candidateProfile?.firstName || nameParts[0] || undefined,
+        lastName: candidateProfile?.lastName || nameParts.slice(1).join(' ') || undefined,
+        email: candidateProfile?.email || user.email,
+        phone: candidateProfile?.phone || undefined,
+        location: candidateProfile?.location || undefined,
+        linkedinUrl: candidateProfile?.linkedinUrl || undefined,
+        githubUrl: candidateProfile?.githubUrl || undefined,
+        portfolioUrl: candidateProfile?.portfolioUrl || undefined,
+        workAuthorized: candidateProfile?.workAuthorized ?? true,
+        requiresSponsorship: candidateProfile?.requiresSponsorship ?? false,
+        noticePeriod: candidateProfile?.noticePeriod || undefined,
+        salaryExpectation: candidateProfile?.salaryExpectation || undefined,
+        answerQuestion: async (question: string, options?: string[]) => {
+          const res = await brainEngineClient.answerQuestion({
+            question,
+            options,
+            job_title: dbJob.title,
+            company_name: dbJob.company.name,
+            resume_content: resumeText,
+            candidate_profile: {
+              firstName: candidateProfile?.firstName || nameParts[0],
+              lastName: candidateProfile?.lastName || nameParts.slice(1).join(' '),
+              email: candidateProfile?.email || user.email,
+              phone: candidateProfile?.phone,
+              location: candidateProfile?.location,
+              linkedinUrl: candidateProfile?.linkedinUrl,
+              githubUrl: candidateProfile?.githubUrl,
+              portfolioUrl: candidateProfile?.portfolioUrl,
+              workAuthorized: candidateProfile?.workAuthorized ?? true,
+              requiresSponsorship: candidateProfile?.requiresSponsorship ?? false,
+              noticePeriod: candidateProfile?.noticePeriod,
+              salaryExpectation: candidateProfile?.salaryExpectation,
+            },
+          });
+          return res.answer;
+        },
+      };
+
       let isApplied = false;
 
       // 6. Dispatch browser automation tasks by target platform
       if (jobUrl.includes('greenhouse.io') || jobUrl.includes('gh_jid=')) {
-        await applyGreenhouse(dbJob.url, localResumePath, localCoverLetterPath || undefined, screenshotPath);
+        await applyGreenhouse(
+          dbJob.url,
+          localResumePath,
+          localCoverLetterPath || undefined,
+          screenshotPath,
+          candidateContext
+        );
         isApplied = true;
       } else if (jobUrl.includes('lever.co') || jobUrl.includes('jobs.lever.co')) {
-        await applyLever(dbJob.url, localResumePath, localCoverLetterPath || undefined, screenshotPath);
+        await applyLever(
+          dbJob.url,
+          localResumePath,
+          localCoverLetterPath || undefined,
+          screenshotPath,
+          candidateContext
+        );
         isApplied = true;
       } else {
         throw new Error(`Job board host in URL ${dbJob.url} is currently unsupported by automation engine.`);
       }
 
       if (isApplied) {
+        const screenshotKey = await uploadScreenshotToS3(userId, jobId, screenshotPath);
+
         // 7. Update state APPLYING -> APPLIED
         stateMachine.transitionTo('APPLIED');
         await this.jobRepo.updateStatus(jobId, 'APPLIED');
-        await this.applicationRepo.markApplied(userId, jobId, screenshotPath);
+        await this.applicationRepo.markApplied(userId, jobId, screenshotPath, screenshotKey);
+
+        await publishPipelineEvent(userId, {
+          type: 'job_update',
+          stage: 'apply',
+          jobId,
+          status: 'APPLIED',
+          message: `Successfully applied to "${dbJob.title}" at ${dbJob.company.name}`,
+        });
 
         // 8. Schedule success alert
         await notificationQueue.add(`success-email-${jobId}`, {

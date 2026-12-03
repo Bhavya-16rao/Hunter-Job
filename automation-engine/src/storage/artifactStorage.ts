@@ -96,3 +96,65 @@ export async function ensureLocalArtifact(
     return null;
   }
 }
+
+export async function saveSinglePdfArtifact(
+  jobId: string,
+  type: ArtifactType,
+  pdfBase64: string,
+  currentPath?: string | null
+): Promise<string> {
+  const dir = getLocalArtifactDir(jobId);
+  const filename = currentPath ? path.basename(currentPath) : `${type}.pdf`;
+  const localPath = path.join(dir, filename);
+  const buffer = Buffer.from(pdfBase64, 'base64');
+  fs.writeFileSync(localPath, buffer);
+
+  try {
+    await uploadToS3({
+      key: getArtifactS3Key(jobId, type),
+      body: buffer,
+      contentType: 'application/pdf',
+    });
+  } catch (err: any) {
+    console.warn(`⚠️ [ArtifactStorage] S3 backup skipped for ${type} (${jobId}): ${err.message}`);
+  }
+  return localPath;
+}
+
+export async function uploadScreenshotToS3(
+  userId: string,
+  jobId: string,
+  screenshotPath: string
+): Promise<string | undefined> {
+  if (!fs.existsSync(screenshotPath)) return undefined;
+  const key = `screenshots/${userId}/${jobId}/submission_proof.png`;
+  try {
+    const buffer = fs.readFileSync(screenshotPath);
+    await uploadToS3({ key, body: buffer, contentType: 'image/png' });
+    return key;
+  } catch (err: any) {
+    console.warn(`⚠️ [ArtifactStorage] Screenshot S3 upload skipped (${jobId}): ${err.message}`);
+    return undefined;
+  }
+}
+
+export async function ensureLocalScreenshot(
+  jobId: string,
+  currentPath?: string | null,
+  s3Key?: string | null
+): Promise<string | null> {
+  if (currentPath && fs.existsSync(path.resolve(currentPath))) {
+    return path.resolve(currentPath);
+  }
+  if (!s3Key) return null;
+  try {
+    const buffer = await downloadFromS3(s3Key);
+    const dir = path.join(env.STORAGE_DIR, 'screenshots', jobId);
+    fs.mkdirSync(dir, { recursive: true });
+    const localPath = path.join(dir, 'submission_proof.png');
+    fs.writeFileSync(localPath, buffer);
+    return localPath;
+  } catch {
+    return null;
+  }
+}

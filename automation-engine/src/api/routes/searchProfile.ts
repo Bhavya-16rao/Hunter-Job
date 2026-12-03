@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { requireUserId, AuthenticatedRequest } from '../middleware/auth.js';
 import { SearchProfileRepository } from '../../repositories/searchProfileRepository.js';
 import { UserRepository } from '../../repositories/userRepository.js';
+import { syncUserSearchSchedule } from '../../queue/scheduler.js';
 
 const router = Router();
 const searchProfileRepo = new SearchProfileRepository();
@@ -24,6 +25,10 @@ router.get('/', requireUserId, async (req: Request, res: Response) => {
         remoteOnly: false,
         minSalary: null,
         experienceLevel: null,
+        scheduleEnabled: false,
+        scheduleCron: '0 8 * * *',
+        digestEnabled: true,
+        webhookUrl: null,
       });
       return;
     }
@@ -42,13 +47,28 @@ router.get('/', requireUserId, async (req: Request, res: Response) => {
 router.put('/', requireUserId, async (req: Request, res: Response) => {
   const { userId } = req as AuthenticatedRequest;
 
-  const { titles, locations, boards, remoteOnly, minSalary, experienceLevel } = req.body as {
+  const {
+    titles,
+    locations,
+    boards,
+    remoteOnly,
+    minSalary,
+    experienceLevel,
+    scheduleEnabled,
+    scheduleCron,
+    digestEnabled,
+    webhookUrl,
+  } = req.body as {
     titles?: string[];
     locations?: string[];
     boards?: string[];
     remoteOnly?: boolean;
     minSalary?: number | null;
     experienceLevel?: string | null;
+    scheduleEnabled?: boolean;
+    scheduleCron?: string;
+    digestEnabled?: boolean;
+    webhookUrl?: string | null;
   };
 
   const allowedBoards = [
@@ -76,7 +96,12 @@ router.put('/', requireUserId, async (req: Request, res: Response) => {
       remoteOnly,
       minSalary,
       experienceLevel,
+      scheduleEnabled,
+      scheduleCron,
+      digestEnabled,
+      webhookUrl,
     });
+    await syncUserSearchSchedule(userId, profile);
     // Mark user onboarding completed whenever profile preferences are saved
     await userRepo.setOnboardingCompleted(userId, true).catch((e) => {
       console.warn('[SearchProfile] Failed to set onboardingCompleted:', e.message);

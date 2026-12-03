@@ -82,6 +82,34 @@ export class EmailSender {
     await this.transporter.sendMail(mailOptions);
     console.log('✅ [EmailSender] Notification email dispatched successfully.');
   }
+
+  async sendTransactional(to: string, subject: string, html: string): Promise<void> {
+    await this.transporter.sendMail({
+      from: emailConfig.from,
+      to,
+      subject,
+      html,
+    });
+  }
+
+  async sendDailyDigest(
+    to: string,
+    jobs: Array<{ title: string; company: string; score: number | null; url: string }>
+  ): Promise<void> {
+    const rows = jobs
+      .map(
+        (j) =>
+          `<li><strong>${j.title}</strong> at ${j.company} (Score: ${j.score ?? 'N/A'}) — <a href="${j.url}">View</a></li>`
+      )
+      .join('');
+    const html = `
+      <h2>Your AI Job Agent Daily Digest</h2>
+      <p>Here are your latest top job matches:</p>
+      <ul>${rows}</ul>
+      <p>Review and submit applications from your dashboard.</p>
+    `;
+    await this.sendTransactional(to, `📬 Daily Job Match Digest (${jobs.length} matches)`, html);
+  }
 }
 
 export const emailSender = new EmailSender();

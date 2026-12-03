@@ -20,3 +20,7 @@ export const aiQueue = new Queue(QUEUES.AI, queueOptions);
 export const tailorQueue = new Queue(QUEUES.TAILOR, queueOptions);
 export const applyQueue = new Queue(QUEUES.APPLY, queueOptions);
 export const notificationQueue = new Queue(QUEUES.NOTIFICATION, queueOptions);
+export const deadLetterQueue = new Queue(QUEUES.DEAD_LETTER, {
+  connection: redisConnection as any,
+  defaultJobOptions: { removeOnComplete: false, removeOnFail: false },
+});

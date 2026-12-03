@@ -2,7 +2,10 @@ import { BaseWorker } from './baseWorker.js';
 import { Job as BullJob } from 'bullmq';
 import { QUEUES } from '../queue/constants.js';
 import { aiQueue } from '../queue/jobQueues.js';
+import { publishPipelineEvent } from '../queue/events.js';
 import { CompanyRepository } from '../repositories/companyRepository.js';
+import { SearchProfileRepository } from '../repositories/searchProfileRepository.js';
+import { sendWebhookAlert } from '../queue/scheduler.js';
 import { env } from '../config/index.js';
 
 // Board-specific scraper modules
@@ -33,10 +36,12 @@ export interface ScrapeJobData {
   experienceLevel?: string;
   /** userId to associate scraped applications with. Falls back to DEFAULT_USER_ID env var. */
   userId?: string;
+  isScheduled?: boolean;
 }
 
 export class ScrapeWorker extends BaseWorker<ScrapeJobData, void> {
   private companyRepo = new CompanyRepository();
+  private searchProfileRepo = new SearchProfileRepository();
 
   constructor() {
     super(QUEUES.SCRAPE);
@@ -78,6 +83,14 @@ export class ScrapeWorker extends BaseWorker<ScrapeJobData, void> {
       `Queries: ${effectiveQueries.join(', ')} (Experience Level: ${experienceLevel || 'all'}) | ` +
       `Locations: ${locations.join(', ')} | User: ${userId} | Max results/board: ${limit}`
     );
+
+    await publishPipelineEvent(userId, {
+      type: 'stage',
+      stage: 'scrape',
+      message: `Scraping ${boards.length} job board(s) for ${effectiveQueries.join(', ')}…`,
+    });
+
+    let totalFound = 0;
 
     for (const board of boards) {
       // Cap applies across the WHOLE search for this board (all titles and
@@ -163,6 +176,7 @@ export class ScrapeWorker extends BaseWorker<ScrapeJobData, void> {
               });
 
               // 5. Delegate to AI evaluation queue (pass userId through pipeline)
+              totalFound += 1;
               await aiQueue.add(`ai-evaluate-${dbJob.id}`, {
                 jobId: dbJob.id,
                 userId,
@@ -176,6 +190,22 @@ export class ScrapeWorker extends BaseWorker<ScrapeJobData, void> {
             );
           }
         }
+      }
+    }
+
+    await publishPipelineEvent(userId, {
+      type: 'stage',
+      stage: 'evaluate',
+      message: `Found ${totalFound} listing(s). Running AI fit evaluation…`,
+    });
+
+    if (job.data.isScheduled && totalFound > 0) {
+      const profile = await this.searchProfileRepo.findByUser(userId).catch(() => null);
+      if (profile?.webhookUrl) {
+        await sendWebhookAlert(
+          profile.webhookUrl,
+          `🤖 AI Job Agent scheduled search finished: found ${totalFound} matching listing(s) for ${effectiveQueries.join(', ')}.`
+        );
       }
     }
   }

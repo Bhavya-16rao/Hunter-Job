@@ -9,6 +9,9 @@
   },
   "scripts": {
     "dev": "tsx src/index.ts",
+    "start": "node dist/index.js",
+    "start:api": "node dist/api.js",
+    "start:worker": "node dist/worker.js",
     "build": "tsc",
     "test": "vitest run",
     "db:generate": "prisma generate",

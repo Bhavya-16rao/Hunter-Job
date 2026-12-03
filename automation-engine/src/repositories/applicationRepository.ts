@@ -33,7 +33,7 @@ export class ApplicationRepository extends BaseRepository {
     return this.prisma.application.findMany({
       where: { userId },
       include: { job: { include: { company: true } } },
-      orderBy: [{ job: { score: 'desc' } }, { createdAt: 'desc' }],
+      orderBy: [{ score: 'desc' }, { job: { score: 'desc' } }, { createdAt: 'desc' }],
     });
   }
 
@@ -96,13 +96,55 @@ export class ApplicationRepository extends BaseRepository {
     });
   }
 
-  async markApplied(userId: string, jobId: string, screenshotPath: string): Promise<Application> {
+  async updateEvaluation(
+    userId: string,
+    jobId: string,
+    evaluation: {
+      score: number;
+      fitExplanation: string;
+      keyMatches: string[];
+      missingKeywords: string[];
+    }
+  ): Promise<Application> {
+    return this.prisma.application.update({
+      where: { userId_jobId: { userId, jobId } },
+      data: {
+        score: evaluation.score,
+        fitExplanation: evaluation.fitExplanation,
+        keyMatches: evaluation.keyMatches,
+        missingKeywords: evaluation.missingKeywords,
+      },
+    });
+  }
+
+  async updateCrm(
+    userId: string,
+    id: string,
+    data: { pipelineStage?: string; notes?: string | null }
+  ): Promise<Application> {
+    return this.prisma.application.update({
+      where: { id },
+      data: {
+        ...(data.pipelineStage !== undefined ? { pipelineStage: data.pipelineStage } : {}),
+        ...(data.notes !== undefined ? { notes: data.notes } : {}),
+      },
+    });
+  }
+
+  async markApplied(
+    userId: string,
+    jobId: string,
+    screenshotPath: string,
+    screenshotKey?: string
+  ): Promise<Application> {
     return this.prisma.application.update({
       where: { userId_jobId: { userId, jobId } },
       data: {
         status: 'APPLIED',
+        pipelineStage: 'APPLIED',
         appliedAt: new Date(),
         screenshotPath,
+        ...(screenshotKey ? { screenshotKey } : {}),
       },
     });
   }
