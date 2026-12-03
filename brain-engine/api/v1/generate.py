@@ -111,3 +111,38 @@ async def generate_artifacts(request: GenerateArtifactsRequest):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to generate tailored application PDFs: {str(e)}"
         )
+
+
+class RecompilePdfRequest(BaseModel):
+    markdown_content: str
+    doc_type: str = "resume"
+    job_title: str = "role"
+    company_name: str = "company"
+
+
+class RecompilePdfResponse(BaseModel):
+    pdf_base64: str
+
+
+@router.post("/recompile-pdf", response_model=RecompilePdfResponse)
+async def recompile_pdf(request: RecompilePdfRequest):
+    content = (request.markdown_content or "").strip()
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="markdown_content is required."
+        )
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="recompile_") as tmp_dir:
+            pdf_path = os.path.join(tmp_dir, f"{request.doc_type}.pdf")
+            compiler = PDFCompiler()
+            compiler.compile_markdown_to_pdf(content, pdf_path)
+            with open(pdf_path, "rb") as f:
+                pdf_base64 = base64.b64encode(f.read()).decode("ascii")
+        return RecompilePdfResponse(pdf_base64=pdf_base64)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to recompile PDF: {str(e)}"
+        )

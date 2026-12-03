@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { signOut, useSession } from 'next-auth/react';
 import Link from 'next/link';
-import type { UsageStats, SearchProfile, Resume } from '@/lib/api';
+import type { UsageStats, SearchProfile, CandidateProfile, Resume } from '@/lib/api';
 
 const BOARDS = ['greenhouse', 'lever', 'remoteok', 'indeed', 'glassdoor', 'usajobs', 'linkedin', 'adzuna'] as const;
 
@@ -28,6 +28,7 @@ const EXPERIENCE_LEVELS = [
 interface Props {
   usage: UsageStats;
   searchProfile: SearchProfile;
+  candidateProfile: CandidateProfile;
   resumes: Resume[];
   plan: string;
   planLimits: Record<string, { dailyApplications: number }>;
@@ -36,6 +37,7 @@ interface Props {
 export default function SettingsClient({
   usage,
   searchProfile: initialProfile,
+  candidateProfile: initialCandidate,
   resumes: initialResumes,
   plan,
   planLimits,
@@ -59,7 +61,15 @@ export default function SettingsClient({
   const [minSalary, setMinSalary] = useState<string>(
     initialProfile.minSalary ? String(initialProfile.minSalary) : ''
   );
+  const [scheduleEnabled, setScheduleEnabled] = useState<boolean>(initialProfile.scheduleEnabled ?? false);
+  const [scheduleCron, setScheduleCron] = useState<string>(initialProfile.scheduleCron || '0 8 * * *');
+  const [digestEnabled, setDigestEnabled] = useState<boolean>(initialProfile.digestEnabled ?? true);
+  const [webhookUrl, setWebhookUrl] = useState<string>(initialProfile.webhookUrl || '');
   const [savingProfile, setSavingProfile] = useState<boolean>(false);
+
+  // Candidate Profile (per-user auto-apply & Q&A context)
+  const [candidate, setCandidate] = useState<CandidateProfile>(initialCandidate);
+  const [savingCandidate, setSavingCandidate] = useState<boolean>(false);
 
   // Resume state
   const [resumes, setResumes] = useState<Resume[]>(initialResumes);
@@ -105,6 +115,10 @@ export default function SettingsClient({
           remoteOnly,
           minSalary: parsedSalary,
           experienceLevel,
+          scheduleEnabled,
+          scheduleCron,
+          digestEnabled,
+          webhookUrl: webhookUrl.trim() || null,
         }),
       });
 
@@ -116,6 +130,27 @@ export default function SettingsClient({
       setMessage({ text: err.message || 'Failed to update preferences', type: 'err' });
     } finally {
       setSavingProfile(false);
+    }
+  }
+
+  async function handleSaveCandidate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!userId) return;
+    setSavingCandidate(true);
+    setMessage(null);
+    try {
+      const res = await fetch('/api/proxy/me/candidate-profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(candidate),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to save candidate profile');
+      setMessage({ text: '✓ Candidate autofill profile saved.', type: 'ok' });
+    } catch (err: any) {
+      setMessage({ text: err.message || 'Failed to save candidate profile', type: 'err' });
+    } finally {
+      setSavingCandidate(false);
     }
   }
 
@@ -250,11 +285,11 @@ export default function SettingsClient({
             </div>
             {plan === 'FREE' && (
               <div style={{
-                padding: '10px 20px', borderRadius: 'var(--radius-sm)',
+                padding: '8px 14px', borderRadius: 'var(--radius-sm)',
                 background: 'var(--accent-light)', border: '1px solid rgba(59,130,246,0.3)',
                 color: 'var(--accent)', fontSize: 13, fontWeight: 600,
               }}>
-                Upgrade to Premium (coming soon)
+                Active Free Tier
               </div>
             )}
           </div>
@@ -411,6 +446,59 @@ export default function SettingsClient({
               </div>
             </div>
 
+            <div style={{ borderTop: '1px solid var(--border)', paddingTop: 16, marginTop: 8, marginBottom: 16 }}>
+              <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>Automated Schedule &amp; Alerts</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 12 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={scheduleEnabled}
+                    onChange={e => setScheduleEnabled(e.target.checked)}
+                    style={{ width: 18, height: 18 }}
+                  />
+                  Enable automatic scheduled search
+                </label>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="settings-cron">Schedule Frequency</label>
+                  <select
+                    id="settings-cron"
+                    className="form-input"
+                    value={scheduleCron}
+                    onChange={e => setScheduleCron(e.target.value)}
+                  >
+                    <option value="0 8 * * *">Daily at 08:00 UTC</option>
+                    <option value="0 */12 * * *">Every 12 hours</option>
+                    <option value="0 8 * * 1-5">Weekdays at 08:00 UTC</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={digestEnabled}
+                    onChange={e => setDigestEnabled(e.target.checked)}
+                    style={{ width: 18, height: 18 }}
+                  />
+                  Send daily digest email for new matches
+                </label>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="settings-webhook">Slack / Discord Webhook URL (optional)</label>
+                  <input
+                    id="settings-webhook"
+                    type="url"
+                    className="form-input"
+                    placeholder="https://hooks.slack.com/services/..."
+                    value={webhookUrl}
+                    onChange={e => setWebhookUrl(e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+
             <button
               id="save-preferences-btn"
               type="submit"
@@ -418,6 +506,71 @@ export default function SettingsClient({
               disabled={savingProfile}
             >
               {savingProfile ? 'Saving preferences…' : 'Save Preferences'}
+            </button>
+          </form>
+        </div>
+
+        {/* Candidate Autofill Profile */}
+        <div className="card mb-4" style={{ marginBottom: 20 }}>
+          <div className="mb-4">
+            <h2 style={{ fontSize: 18, fontWeight: 700 }}>Candidate Autofill &amp; Screening Profile</h2>
+            <p className="text-sm text-muted">Used by Playwright auto-apply and AI screening-question answering for Greenhouse &amp; Lever.</p>
+          </div>
+          <form onSubmit={handleSaveCandidate}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+              <div className="form-group">
+                <label className="form-label">First Name</label>
+                <input className="form-input" value={candidate.firstName || ''} onChange={e => setCandidate({ ...candidate, firstName: e.target.value })} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Last Name</label>
+                <input className="form-input" value={candidate.lastName || ''} onChange={e => setCandidate({ ...candidate, lastName: e.target.value })} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Application Email</label>
+                <input type="email" className="form-input" value={candidate.email || ''} onChange={e => setCandidate({ ...candidate, email: e.target.value })} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Phone</label>
+                <input className="form-input" value={candidate.phone || ''} onChange={e => setCandidate({ ...candidate, phone: e.target.value })} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">LinkedIn URL</label>
+                <input type="url" className="form-input" value={candidate.linkedinUrl || ''} onChange={e => setCandidate({ ...candidate, linkedinUrl: e.target.value })} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">GitHub URL</label>
+                <input type="url" className="form-input" value={candidate.githubUrl || ''} onChange={e => setCandidate({ ...candidate, githubUrl: e.target.value })} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Portfolio / Website</label>
+                <input type="url" className="form-input" value={candidate.portfolioUrl || ''} onChange={e => setCandidate({ ...candidate, portfolioUrl: e.target.value })} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Current Location</label>
+                <input className="form-input" value={candidate.location || ''} onChange={e => setCandidate({ ...candidate, location: e.target.value })} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Notice Period</label>
+                <input className="form-input" placeholder="e.g. Immediate / 2 weeks" value={candidate.noticePeriod || ''} onChange={e => setCandidate({ ...candidate, noticePeriod: e.target.value })} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Salary Expectation</label>
+                <input className="form-input" placeholder="e.g. $120,000" value={candidate.salaryExpectation || ''} onChange={e => setCandidate({ ...candidate, salaryExpectation: e.target.value })} />
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 24, marginBottom: 16 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+                <input type="checkbox" checked={candidate.workAuthorized} onChange={e => setCandidate({ ...candidate, workAuthorized: e.target.checked })} />
+                Authorized to work without restrictions
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+                <input type="checkbox" checked={candidate.requiresSponsorship} onChange={e => setCandidate({ ...candidate, requiresSponsorship: e.target.checked })} />
+                Requires visa sponsorship
+              </label>
+            </div>
+            <button type="submit" className="btn btn-primary btn-md" disabled={savingCandidate}>
+              {savingCandidate ? 'Saving…' : 'Save Candidate Profile'}
             </button>
           </form>
         </div>

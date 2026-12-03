@@ -23,11 +23,7 @@ class Evaluator:
             self.embedder.embed_text(resume_content),
         )
 
-        threshold = (
-            min(settings.SEMANTIC_PREFILTER_THRESHOLD, 0.12)
-            if self.embedder.using_lightweight_mode()
-            else settings.SEMANTIC_PREFILTER_THRESHOLD
-        )
+        threshold = settings.SEMANTIC_PREFILTER_THRESHOLD
 
         if similarity < threshold:
             return EvaluationResult(

@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getBackendUrl } from '@/lib/internalAuth';
 
-const BACKEND_URL = (
-  process.env.AUTOMATION_ENGINE_URL || 'http://localhost:3000'
-).replace(/\/+$/, '');
+const BACKEND_URL = getBackendUrl();
 
 /**
  * Server-side proxy for user signup so browser requests never need direct

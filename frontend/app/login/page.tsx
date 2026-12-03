@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { signIn } from 'next-auth/react';
+import { useEffect, useState } from 'react';
+import { getProviders, signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import '@/app/globals.css';
@@ -12,6 +12,17 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [oauthProviders, setOauthProviders] = useState<string[]>([]);
+
+  useEffect(() => {
+    getProviders()
+      .then((providers) => {
+        if (!providers) return;
+        const external = Object.keys(providers).filter((id) => id !== 'credentials');
+        setOauthProviders(external);
+      })
+      .catch(() => {});
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -99,7 +110,39 @@ export default function LoginPage() {
           >
             {loading ? 'Signing in…' : 'Sign In'}
           </button>
+
+          <p className="text-right text-xs mt-2" style={{ textAlign: 'right', marginTop: 8 }}>
+            <Link href="/forgot-password" style={{ color: 'var(--accent)' }}>
+              Forgot password?
+            </Link>
+          </p>
         </form>
+
+        {oauthProviders.length > 0 && (
+          <>
+            <div className="divider" />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {oauthProviders.includes('google') && (
+                <button
+                  type="button"
+                  className="btn btn-ghost w-full"
+                  onClick={() => signIn('google', { callbackUrl: '/dashboard' })}
+                >
+                  Continue with Google
+                </button>
+              )}
+              {oauthProviders.includes('github') && (
+                <button
+                  type="button"
+                  className="btn btn-ghost w-full"
+                  onClick={() => signIn('github', { callbackUrl: '/dashboard' })}
+                >
+                  Continue with GitHub
+                </button>
+              )}
+            </div>
+          </>
+        )}
 
         <div className="divider" />
 

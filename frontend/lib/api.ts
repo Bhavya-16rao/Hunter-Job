@@ -1,20 +1,31 @@
+import { getBackendUrl, signedBackendHeaders } from './internalAuth';
+
 /**
  * Typed API client for the automation-engine's multi-tenant API.
- * All calls are made server-side with the X-User-Id header.
+ * All server-side calls sign X-User-Id when INTERNAL_API_SECRET is configured.
  */
 
-const API_BASE = (
-  process.env.AUTOMATION_ENGINE_URL || 'http://localhost:3000'
-).replace(/\/+$/, '');
+const API_BASE = getBackendUrl();
+
+export type PipelineStage =
+  | 'TRACKED'
+  | 'APPLIED'
+  | 'SCREENING'
+  | 'INTERVIEW'
+  | 'OFFER'
+  | 'REJECTED';
 
 export interface ApiApplication {
   id: string;
   status: string;
+  pipelineStage: PipelineStage;
+  notes: string | null;
   appliedAt: string | null;
   createdAt: string;
   errorDetails: string | null;
   hasResumeArtifact: boolean;
   hasCoverLetterArtifact: boolean;
+  hasScreenshot: boolean;
   job: {
     id: string;
     title: string;
@@ -23,6 +34,8 @@ export interface ApiApplication {
     salary: string | null;
     score: number | null;
     fitExplanation: string | null;
+    keyMatches: string[];
+    missingKeywords: string[];
     company: { name: string };
     isLinkedIn: boolean;
   };
@@ -43,6 +56,35 @@ export interface SearchProfile {
   remoteOnly: boolean;
   minSalary: number | null;
   experienceLevel?: string | null;
+  scheduleEnabled?: boolean;
+  scheduleCron?: string;
+  digestEnabled?: boolean;
+  webhookUrl?: string | null;
+}
+
+export interface CandidateProfile {
+  firstName: string | null;
+  lastName: string | null;
+  email: string | null;
+  phone: string | null;
+  location: string | null;
+  linkedinUrl: string | null;
+  githubUrl: string | null;
+  portfolioUrl: string | null;
+  workAuthorized: boolean;
+  requiresSponsorship: boolean;
+  noticePeriod: string | null;
+  salaryExpectation: string | null;
+}
+
+export interface AnalyticsStats {
+  total: number;
+  avgScore: number;
+  appliedCount: number;
+  interviewCount: number;
+  interviewRate: number;
+  stageCounts: Record<string, number>;
+  statusCounts: Record<string, number>;
 }
 
 export interface Resume {
@@ -61,10 +103,7 @@ export interface OnboardingStatus {
 }
 
 function headers(userId: string) {
-  return {
-    'Content-Type': 'application/json',
-    'X-User-Id': userId,
-  };
+  return signedBackendHeaders(userId, { 'Content-Type': 'application/json' });
 }
 
 export async function getApplications(userId: string): Promise<ApiApplication[]> {
@@ -92,6 +131,43 @@ export async function getSearchProfile(userId: string): Promise<SearchProfile> {
   });
   if (!res.ok) throw new Error('Failed to fetch search profile');
   return res.json();
+}
+
+export async function getCandidateProfile(userId: string): Promise<CandidateProfile> {
+  const res = await fetch(`${API_BASE}/api/me/candidate-profile`, {
+    headers: headers(userId),
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    return {
+      firstName: '',
+      lastName: '',
+      email: '',
+      phone: '',
+      location: '',
+      linkedinUrl: '',
+      githubUrl: '',
+      portfolioUrl: '',
+      workAuthorized: true,
+      requiresSponsorship: false,
+      noticePeriod: '',
+      salaryExpectation: '',
+    };
+  }
+  return res.json();
+}
+
+export async function getAnalytics(userId: string): Promise<AnalyticsStats | null> {
+  try {
+    const res = await fetch(`${API_BASE}/api/me/analytics`, {
+      headers: headers(userId),
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    return res.json();
+  } catch {
+    return null;
+  }
 }
 
 export async function updateSearchProfile(
@@ -191,4 +267,3 @@ export async function completeOnboarding(userId: string): Promise<{ success: boo
   }
   return res.json();
 }
-

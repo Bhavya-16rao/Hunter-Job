@@ -1,6 +1,7 @@
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
+import { getBackendUrl, signedBackendHeaders } from '@/lib/internalAuth';
 
 /**
  * Catch-all API proxy that forwards requests to the automation-engine,
@@ -18,9 +19,7 @@ import { NextRequest, NextResponse } from 'next/server';
  *   etc.
  */
 
-const BACKEND_URL = (
-  process.env.AUTOMATION_ENGINE_URL || 'http://localhost:3000'
-).replace(/\/+$/, '');
+const BACKEND_URL = getBackendUrl();
 
 async function proxyRequest(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -38,10 +37,8 @@ async function proxyRequest(req: NextRequest) {
   const proxyPath = url.pathname.replace(/^\/api\/proxy/, '/api');
   const downstream = `${BACKEND_URL}${proxyPath}${url.search}`;
 
-  // Build headers — forward content-type but inject X-User-Id server-side
-  const headers: Record<string, string> = {
-    'X-User-Id': userId,
-  };
+  // Build headers — forward content-type but inject signed X-User-Id server-side
+  const headers: Record<string, string> = signedBackendHeaders(userId);
 
   const contentType = req.headers.get('content-type');
   if (contentType) {
@@ -71,7 +68,11 @@ async function proxyRequest(req: NextRequest) {
     // Stream the response back — check if it's a PDF/binary or JSON
     const resContentType = res.headers.get('content-type') || '';
 
-    if (resContentType.includes('application/pdf') || resContentType.includes('application/octet-stream')) {
+    if (
+      resContentType.includes('application/pdf') ||
+      resContentType.includes('application/octet-stream') ||
+      resContentType.includes('image/')
+    ) {
       // Binary response — stream it
       const buffer = await res.arrayBuffer();
       return new NextResponse(buffer, {
