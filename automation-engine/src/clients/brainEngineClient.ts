@@ -20,7 +20,7 @@ export class BrainEngineClient {
   private async request<T>(
     path: string,
     options: RequestInit,
-    retries = 3,
+    retries = 5,
     timeoutMs = 60000
   ): Promise<T> {
     const url = `${this.baseUrl}${path}`;
@@ -38,9 +38,12 @@ export class BrainEngineClient {
         clearTimeout(timeoutId);
 
         if (!response.ok) {
-          const errorBody = await response.text().catch(() => '');
+          const rawBody = await response.text().catch(() => '');
+          const cleanBody = rawBody.trim().startsWith('<')
+            ? 'Upstream service unavailable or waking up (HTML error response).'
+            : rawBody.slice(0, 300);
           throw new Error(
-            `HTTP ${response.status}: ${response.statusText}. Body: ${errorBody}`
+            `HTTP ${response.status}: ${response.statusText}. ${cleanBody}`
           );
         }
 
@@ -60,7 +63,8 @@ export class BrainEngineClient {
         const shouldRetry = isAbort || isNetworkError || isServerError;
 
         if (attempt < retries && shouldRetry) {
-          const delay = Math.pow(2, attempt) * 1000;
+          // Longer backoff so Render Free cold starts (~30-50s) succeed automatically
+          const delay = Math.min(attempt * 5000, 20000);
           console.warn(
             `⚠️ [BrainEngineClient] Call to ${path} failed (Attempt ${attempt}/${retries}). Retrying in ${delay}ms... Error: ${error.message}`
           );
@@ -96,7 +100,7 @@ export class BrainEngineClient {
         },
         body: JSON.stringify(req),
       },
-      3,
+      5,
       120000
     );
   }
