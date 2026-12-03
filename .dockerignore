@@ -1,0 +1,33 @@
+# Build Directories & Caches
+**/node_modules
+**/dist
+**/.next
+**/out
+**/.pytest_cache
+**/hf_cache
+**/__pycache__
+**/*.pyc
+
+# Virtual Environments (with or without the dot)
+**/venv
+**/.venv
+**/env
+**/.env
+
+# Configuration & Secrets
+.env
+.env.local
+.env.development
+.env.production
+
+# Nuke the ENTIRE local storage directory from builds
+**/storage/
+**/brain-engine/resumes/
+
+# Version Control & Tools
+.git
+.github
+.gemini
+*.log
+README.md
+LICENSE
